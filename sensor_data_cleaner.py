@@ -6,6 +6,32 @@ from dash.exceptions import PreventUpdate
 
 app = Dash(__name__, external_stylesheets=[dbc.themes.BOOTSTRAP])
 
+# Add custom CSS for the graph
+app.index_string = '''
+<!DOCTYPE html>
+<html>
+    <head>
+        {%metas%}
+        <title>{%title%}</title>
+        {%favicon%}
+        {%css%}
+        <style>
+            .js-plotly-plot {
+                cursor: crosshair;
+            }
+        </style>
+    </head>
+    <body>
+        {%app_entry%}
+        <footer>
+            {%config%}
+            {%scripts%}
+            {%renderer%}
+        </footer>
+    </body>
+</html>
+'''
+
 # Global variables to store data and selections
 data_store = {'df': None, 'filename': None}
 selection_store = {'points': []}
@@ -49,7 +75,14 @@ app.layout = dbc.Container([
     
     dbc.Row([
         dbc.Col([
-            dcc.Graph(id='data-plot', config={'displayModeBar': True}),
+            dcc.Graph(
+                id='data-plot', 
+                config={
+                    'displayModeBar': True,
+                    'scrollZoom': True,
+                    'modeBarButtonsToRemove': ['zoomIn2d', 'zoomOut2d', 'autoScale2d']
+                }
+            ),
         ])
     ]),
     
@@ -190,7 +223,14 @@ def update_plot(data_dict, selection_data):
         xaxis_title="Index",
         yaxis_title="Value",
         hovermode='closest',
-        height=600
+        height=600,
+        dragmode='pan',
+        xaxis=dict(
+            fixedrange=False,
+        ),
+        yaxis=dict(
+            fixedrange=True,  # Lock vertical axis
+        )
     )
     
     return fig
@@ -332,11 +372,13 @@ if __name__ == '__main__':
     print("Open your browser and go to: http://127.0.0.1:8050")
     print("\nInstructions:")
     print("1. Upload your CSV file")
-    print("2. Click on the chart to select the START of an interval")
-    print("3. Click again to select the END of the interval")
-    print("4. Click 'Delete Selection' to remove that data")
-    print("5. Use 'Undo' if needed")
-    print("6. Export cleaned data when finished")
+    print("2. Use mouse wheel to zoom in/out horizontally")
+    print("3. Click and drag to pan left/right")
+    print("4. Click on the chart to select the START of an interval")
+    print("5. Click again to select the END of the interval")
+    print("6. Click 'Delete Selection' to remove that data")
+    print("7. Use 'Undo' if needed")
+    print("8. Export cleaned data when finished")
     print("="*60 + "\n")
     
     app.run(debug=True)

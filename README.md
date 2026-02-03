@@ -6,6 +6,8 @@ An interactive web-based application for cleaning sensor data by selecting and d
 
 - **Load CSV files** - Upload your sensor data in CSV format
 - **Interactive visualization** - View your data as a line chart
+- **Horizontal zoom** - Use mouse wheel to zoom in/out on the time axis only
+- **Pan navigation** - Click and drag to move left/right through your data
 - **Click-to-select intervals** - Click two points on the chart to define an interval
 - **Delete selections** - Remove unwanted data intervals with a button click
 - **Undo functionality** - Restore the last deletion if needed
@@ -40,7 +42,13 @@ http://127.0.0.1:8050
    - The file should contain a column with your sensor measurements
    - The tool will automatically detect the data column
 
-4. **Select and delete intervals:**
+4. **Navigate the chart:**
+   - **Zoom horizontally:** Scroll with your mouse wheel to zoom in/out on the x-axis
+   - **Pan left/right:** Click and drag to move through your data
+   - The y-axis (vertical scale) remains fixed for easier comparison
+   - Double-click to reset the zoom level
+
+5. **Select and delete intervals:**
    - Click on the chart at the START point of the interval you want to delete
    - Click again at the END point of the interval
    - The selected interval will be highlighted in red
@@ -48,7 +56,7 @@ http://127.0.0.1:8050
    - Use "Undo Last Delete" if you made a mistake
    - Click "Clear Selection" to start a new selection
 
-5. **Export cleaned data:**
+6. **Export cleaned data:**
    - Click "Export Cleaned Data" to download the cleaned CSV file
    - The file will be named `cleaned_sensor_data.csv`
 
@@ -82,8 +90,11 @@ A sample CSV file (`example_sensor_data.csv`) is included for testing. It contai
 
 ## Tips
 
+- **Mouse wheel zooms horizontally only** - the y-axis stays fixed so you can easily compare values across different zoom levels
+- Use click-and-drag to pan left and right when zoomed in
+- Double-click the chart to reset zoom to full view
 - The x-axis shows the index (row number) of your data
-- You can zoom and pan on the chart using the toolbar in the top-right
+- You can use the toolbar in the top-right for additional options
 - Selections are inclusive of both endpoints
 - You can make multiple deletions - each one can be undone individually
 - The exported file maintains the original column name(s)
