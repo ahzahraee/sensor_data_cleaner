@@ -4,14 +4,15 @@ An interactive web-based application for cleaning sensor data by selecting and d
 
 ## Features
 
-- **Load CSV files** - Upload your sensor data in CSV format
+- **Load CSV files** - Upload your sensor data in CSV format (single or multiple columns)
+- **Multi-column support** - Select which column to visualize from dropdown menu
 - **Interactive visualization** - View your data as a line chart
 - **Horizontal zoom** - Use mouse wheel to zoom in/out on the time axis only
 - **Pan navigation** - Click and drag to move left/right through your data
 - **Click-to-select intervals** - Click two points on the chart to define an interval
-- **Delete selections** - Remove unwanted data intervals with a button click
+- **Delete selections** - Remove unwanted data intervals with a button click (applies to all columns)
 - **Undo functionality** - Restore the last deletion if needed
-- **Export cleaned data** - Download the cleaned dataset as CSV
+- **Export cleaned data** - Download the cleaned dataset as CSV with all columns
 
 ## Installation
 
@@ -39,30 +40,37 @@ http://127.0.0.1:8050
 
 3. **Upload your CSV file:**
    - Click the upload area or drag and drop your CSV file
-   - The file should contain a column with your sensor measurements
-   - The tool will automatically detect the data column
+   - The file can contain one or multiple numeric columns
+   - The tool will automatically detect all numeric columns
 
-4. **Navigate the chart:**
+4. **Select column to display:**
+   - If your CSV has multiple columns, use the dropdown menu to select which one to visualize
+   - The chart will update to show the selected column
+   - You can switch between columns at any time
+
+5. **Navigate the chart:**
    - **Zoom horizontally:** Scroll with your mouse wheel to zoom in/out on the x-axis
    - **Pan left/right:** Click and drag to move through your data
    - The y-axis (vertical scale) remains fixed for easier comparison
    - Double-click to reset the zoom level
 
-5. **Select and delete intervals:**
+6. **Select and delete intervals:**
    - Click on the chart at the START point of the interval you want to delete
    - Click again at the END point of the interval
    - The selected interval will be highlighted in red
    - Click the "Delete Selection" button to remove the data
+   - **Note:** Deletion removes the interval from ALL columns, not just the displayed one
    - Use "Undo Last Delete" if you made a mistake
    - Click "Clear Selection" to start a new selection
 
-6. **Export cleaned data:**
+7. **Export cleaned data:**
    - Click "Export Cleaned Data" to download the cleaned CSV file
    - The file will be named `cleaned_sensor_data.csv`
+   - All columns will be included in the export
 
 ## CSV Format
 
-Your CSV file should have at least one column with numerical data. Examples:
+Your CSV file should have at least one column with numerical data. The tool supports both single and multi-column files. Examples:
 
 **Single column:**
 ```
@@ -74,22 +82,30 @@ measurement
 
 **Multiple columns:**
 ```
-timestamp,value,temperature
-2024-01-01,23.5,20.1
-2024-01-02,24.1,20.3
+temperature,humidity,pressure
+23.5,65.2,1013.2
+24.1,64.8,1013.5
+23.8,65.5,1013.1
 ```
 
-The tool will automatically use:
-- The first column if there's only one column
-- A column named 'value', 'measurement', 'data', or 'sensor' if available
-- Otherwise, the first column
+The tool will:
+- Automatically detect all numeric columns
+- Present them in a dropdown menu for selection
+- Allow you to visualize and clean any column
+- Export all columns together (deletions apply to all columns)
 
 ## Example
 
-A sample CSV file (`example_sensor_data.csv`) is included for testing. It contains simulated sensor data with some outlier intervals that you can practice removing.
+Two sample CSV files are included for testing:
+- `example_sensor_data.csv` - Single column with simulated sensor data and outliers
+- `example_multicolumn_data.csv` - Multiple columns (temperature, humidity, pressure) with outlier intervals
+
+You can practice removing outlier intervals with either file.
 
 ## Tips
 
+- **Multi-column files:** Switch between columns using the dropdown to examine different measurements
+- **Deletions affect all columns:** When you delete an interval, it's removed from all columns simultaneously
 - **Mouse wheel zooms horizontally only** - the y-axis stays fixed so you can easily compare values across different zoom levels
 - Use click-and-drag to pan left and right when zoomed in
 - Double-click the chart to reset zoom to full view
@@ -97,7 +113,7 @@ A sample CSV file (`example_sensor_data.csv`) is included for testing. It contai
 - You can use the toolbar in the top-right for additional options
 - Selections are inclusive of both endpoints
 - You can make multiple deletions - each one can be undone individually
-- The exported file maintains the original column name(s)
+- The exported file maintains all original column names
 
 ## Troubleshooting
 

@@ -75,6 +75,18 @@ app.layout = dbc.Container([
     
     dbc.Row([
         dbc.Col([
+            dbc.Label("Select Column to Display:"),
+            dcc.Dropdown(
+                id='column-selector',
+                placeholder="Select a column...",
+                clearable=False,
+                className="mb-3"
+            ),
+        ], width=4)
+    ]),
+    
+    dbc.Row([
+        dbc.Col([
             dcc.Graph(
                 id='data-plot', 
                 config={
@@ -118,30 +130,42 @@ def parse_csv_contents(contents, filename):
     try:
         df = pd.read_csv(io.StringIO(decoded.decode('utf-8')))
         
-        # Assume first column is the data, or use column named 'value', 'measurement', etc.
-        if len(df.columns) == 1:
-            data_col = df.columns[0]
-        else:
-            # Look for common column names
-            for name in ['value', 'measurement', 'data', 'sensor']:
-                if name in df.columns:
-                    data_col = name
-                    break
-            else:
-                data_col = df.columns[0]  # Default to first column
+        # Store all numeric columns
+        numeric_columns = df.select_dtypes(include=['number']).columns.tolist()
         
-        df['index'] = range(len(df))
-        df['value'] = df[data_col]
+        if len(numeric_columns) == 0:
+            # Try to convert columns to numeric
+            for col in df.columns:
+                try:
+                    df[col] = pd.to_numeric(df[col])
+                    numeric_columns.append(col)
+                except:
+                    pass
         
-        return df, filename, data_col
+        if len(numeric_columns) == 0:
+            return None, None, None
+        
+        # Default column selection priority
+        default_col = None
+        for name in ['value', 'measurement', 'data', 'sensor']:
+            if name in numeric_columns:
+                default_col = name
+                break
+        
+        if default_col is None:
+            default_col = numeric_columns[0]
+        
+        return df, filename, numeric_columns, default_col
     except Exception as e:
         print(f"Error loading file: {e}")
-        return None, None, None
+        return None, None, None, None
 
 
 @app.callback(
     [Output('data-store', 'data'),
-     Output('file-info', 'children')],
+     Output('file-info', 'children'),
+     Output('column-selector', 'options'),
+     Output('column-selector', 'value')],
     Input('upload-data', 'contents'),
     State('upload-data', 'filename')
 )
@@ -150,38 +174,45 @@ def load_data(contents, filename):
     if contents is None:
         raise PreventUpdate
     
-    df, fname, col_name = parse_csv_contents(contents, filename)
+    df, fname, numeric_cols, default_col = parse_csv_contents(contents, filename)
     
     if df is None:
-        return None, dbc.Alert("Error loading file!", color="danger")
+        return None, dbc.Alert("Error loading file! Make sure it contains numeric data.", color="danger"), [], None
     
+    # Store all data columns
     data_dict = {
-        'index': df['index'].tolist(),
-        'value': df['value'].tolist(),
-        'original_col': col_name
+        'index': list(range(len(df))),
+        'columns': {}
     }
+    
+    for col in numeric_cols:
+        data_dict['columns'][col] = df[col].tolist()
+    
+    # Create dropdown options
+    column_options = [{'label': col, 'value': col} for col in numeric_cols]
     
     info = dbc.Alert([
         html.Strong(f"Loaded: {fname}"),
         html.Br(),
-        f"Data points: {len(df)} | Column: {col_name}"
+        f"Data points: {len(df)} | Available columns: {', '.join(numeric_cols)}"
     ], color="success")
     
-    return data_dict, info
+    return data_dict, info, column_options, default_col
 
 
 @app.callback(
     Output('data-plot', 'figure'),
     [Input('data-store', 'data'),
-     Input('selection-store', 'data')]
+     Input('selection-store', 'data'),
+     Input('column-selector', 'value')]
 )
-def update_plot(data_dict, selection_data):
+def update_plot(data_dict, selection_data, selected_column):
     """Update the plot with current data and selection"""
-    if data_dict is None:
+    if data_dict is None or selected_column is None:
         return go.Figure()
     
     indices = data_dict['index']
-    values = data_dict['value']
+    values = data_dict['columns'][selected_column]
     
     fig = go.Figure()
     
@@ -190,7 +221,7 @@ def update_plot(data_dict, selection_data):
         x=indices,
         y=values,
         mode='lines',
-        name='Sensor Data',
+        name=f'{selected_column}',
         line=dict(color='blue', width=2)
     ))
     
@@ -219,9 +250,9 @@ def update_plot(data_dict, selection_data):
             fig.add_vline(x=x_end, line_dash="dash", line_color="red", opacity=0.7)
     
     fig.update_layout(
-        title="Sensor Data - Click on chart to select interval endpoints",
+        title=f"Sensor Data ({selected_column}) - Click on chart to select interval endpoints",
         xaxis_title="Index",
-        yaxis_title="Value",
+        yaxis_title=selected_column,
         hovermode='closest',
         height=600,
         dragmode='pan',
@@ -303,7 +334,10 @@ def delete_selection(n_clicks, data_dict, selection_data, undo_data):
         raise PreventUpdate
     
     # Save current state for undo
-    undo_data = data_dict.copy()
+    undo_data = {
+        'index': data_dict['index'].copy(),
+        'columns': {col: vals.copy() for col, vals in data_dict['columns'].items()}
+    }
     
     # Get selection range
     x_start = min(points)
@@ -311,19 +345,19 @@ def delete_selection(n_clicks, data_dict, selection_data, undo_data):
     
     # Filter out data in the selected range
     indices = data_dict['index']
-    values = data_dict['value']
     
     new_indices = []
-    new_values = []
+    new_columns = {col: [] for col in data_dict['columns'].keys()}
     
-    for i, v in zip(indices, values):
+    for idx, i in enumerate(indices):
         if not (x_start <= i <= x_end):
             new_indices.append(i)
-            new_values.append(v)
+            for col in data_dict['columns'].keys():
+                new_columns[col].append(data_dict['columns'][col][idx])
     
     # Update data
     data_dict['index'] = new_indices
-    data_dict['value'] = new_values
+    data_dict['columns'] = new_columns
     
     # Clear selection
     selection_data = {'points': []}
@@ -356,10 +390,12 @@ def export_data(n_clicks, data_dict):
     if n_clicks is None or data_dict is None:
         raise PreventUpdate
     
-    df = pd.DataFrame({
-        'index': data_dict['index'],
-        data_dict['original_col']: data_dict['value']
-    })
+    # Create dataframe with all columns
+    export_dict = {'index': data_dict['index']}
+    for col_name, col_values in data_dict['columns'].items():
+        export_dict[col_name] = col_values
+    
+    df = pd.DataFrame(export_dict)
     
     return dcc.send_data_frame(df.to_csv, "cleaned_sensor_data.csv", index=False)
 
