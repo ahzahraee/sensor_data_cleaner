@@ -1,0 +1,342 @@
+import pandas as pd
+import plotly.graph_objs as go
+from dash import Dash, dcc, html, Input, Output, State, ctx
+import dash_bootstrap_components as dbc
+from dash.exceptions import PreventUpdate
+
+app = Dash(__name__, external_stylesheets=[dbc.themes.BOOTSTRAP])
+
+# Global variables to store data and selections
+data_store = {'df': None, 'filename': None}
+selection_store = {'points': []}
+
+app.layout = dbc.Container([
+    dbc.Row([
+        dbc.Col([
+            html.H2("Sensor Data Cleaning Tool", className="mt-3 mb-4"),
+        ])
+    ]),
+    
+    dbc.Row([
+        dbc.Col([
+            dbc.Label("Load CSV File:"),
+            dcc.Upload(
+                id='upload-data',
+                children=html.Div([
+                    'Drag and Drop or ',
+                    html.A('Select CSV File')
+                ]),
+                style={
+                    'width': '100%',
+                    'height': '60px',
+                    'lineHeight': '60px',
+                    'borderWidth': '1px',
+                    'borderStyle': 'dashed',
+                    'borderRadius': '5px',
+                    'textAlign': 'center',
+                    'margin': '10px'
+                },
+                multiple=False
+            ),
+        ], width=12)
+    ]),
+    
+    dbc.Row([
+        dbc.Col([
+            html.Div(id='file-info', className="mt-2 mb-3"),
+        ])
+    ]),
+    
+    dbc.Row([
+        dbc.Col([
+            dcc.Graph(id='data-plot', config={'displayModeBar': True}),
+        ])
+    ]),
+    
+    dbc.Row([
+        dbc.Col([
+            html.Div(id='selection-info', className="mt-2"),
+        ], width=6),
+        dbc.Col([
+            dbc.ButtonGroup([
+                dbc.Button("Delete Selection", id="delete-btn", color="danger", className="me-2"),
+                dbc.Button("Clear Selection", id="clear-btn", color="warning", className="me-2"),
+                dbc.Button("Undo Last Delete", id="undo-btn", color="info", className="me-2"),
+                dbc.Button("Export Cleaned Data", id="export-btn", color="success"),
+            ], className="mt-2")
+        ], width=6, className="text-end")
+    ]),
+    
+    dcc.Download(id="download-data"),
+    dcc.Store(id='data-store'),
+    dcc.Store(id='selection-store'),
+    dcc.Store(id='undo-store'),
+], fluid=True)
+
+
+def parse_csv_contents(contents, filename):
+    """Parse uploaded CSV file"""
+    import base64
+    import io
+    
+    content_type, content_string = contents.split(',')
+    decoded = base64.b64decode(content_string)
+    
+    try:
+        df = pd.read_csv(io.StringIO(decoded.decode('utf-8')))
+        
+        # Assume first column is the data, or use column named 'value', 'measurement', etc.
+        if len(df.columns) == 1:
+            data_col = df.columns[0]
+        else:
+            # Look for common column names
+            for name in ['value', 'measurement', 'data', 'sensor']:
+                if name in df.columns:
+                    data_col = name
+                    break
+            else:
+                data_col = df.columns[0]  # Default to first column
+        
+        df['index'] = range(len(df))
+        df['value'] = df[data_col]
+        
+        return df, filename, data_col
+    except Exception as e:
+        print(f"Error loading file: {e}")
+        return None, None, None
+
+
+@app.callback(
+    [Output('data-store', 'data'),
+     Output('file-info', 'children')],
+    Input('upload-data', 'contents'),
+    State('upload-data', 'filename')
+)
+def load_data(contents, filename):
+    """Load CSV data"""
+    if contents is None:
+        raise PreventUpdate
+    
+    df, fname, col_name = parse_csv_contents(contents, filename)
+    
+    if df is None:
+        return None, dbc.Alert("Error loading file!", color="danger")
+    
+    data_dict = {
+        'index': df['index'].tolist(),
+        'value': df['value'].tolist(),
+        'original_col': col_name
+    }
+    
+    info = dbc.Alert([
+        html.Strong(f"Loaded: {fname}"),
+        html.Br(),
+        f"Data points: {len(df)} | Column: {col_name}"
+    ], color="success")
+    
+    return data_dict, info
+
+
+@app.callback(
+    Output('data-plot', 'figure'),
+    [Input('data-store', 'data'),
+     Input('selection-store', 'data')]
+)
+def update_plot(data_dict, selection_data):
+    """Update the plot with current data and selection"""
+    if data_dict is None:
+        return go.Figure()
+    
+    indices = data_dict['index']
+    values = data_dict['value']
+    
+    fig = go.Figure()
+    
+    # Main data line
+    fig.add_trace(go.Scatter(
+        x=indices,
+        y=values,
+        mode='lines',
+        name='Sensor Data',
+        line=dict(color='blue', width=2)
+    ))
+    
+    # Highlight selected interval if exists
+    if selection_data and len(selection_data.get('points', [])) > 0:
+        points = selection_data['points']
+        if len(points) == 2:
+            x_start = min(points[0], points[1])
+            x_end = max(points[0], points[1])
+            
+            # Find values in the selected range
+            selected_indices = [i for i in indices if x_start <= i <= x_end]
+            selected_values = [values[indices.index(i)] for i in selected_indices]
+            
+            # Highlight selection
+            fig.add_trace(go.Scatter(
+                x=selected_indices,
+                y=selected_values,
+                mode='lines',
+                name='Selected Interval',
+                line=dict(color='red', width=3)
+            ))
+            
+            # Add vertical lines at selection boundaries
+            fig.add_vline(x=x_start, line_dash="dash", line_color="red", opacity=0.7)
+            fig.add_vline(x=x_end, line_dash="dash", line_color="red", opacity=0.7)
+    
+    fig.update_layout(
+        title="Sensor Data - Click on chart to select interval endpoints",
+        xaxis_title="Index",
+        yaxis_title="Value",
+        hovermode='closest',
+        height=600
+    )
+    
+    return fig
+
+
+@app.callback(
+    [Output('selection-store', 'data'),
+     Output('selection-info', 'children')],
+    [Input('data-plot', 'clickData'),
+     Input('clear-btn', 'n_clicks')],
+    State('selection-store', 'data')
+)
+def handle_selection(click_data, clear_clicks, selection_data):
+    """Handle point selection on the chart"""
+    if selection_data is None:
+        selection_data = {'points': []}
+    
+    triggered_id = ctx.triggered_id
+    
+    if triggered_id == 'clear-btn':
+        return {'points': []}, html.Div("No selection", className="text-muted")
+    
+    if click_data is None:
+        raise PreventUpdate
+    
+    # Get clicked x-coordinate (index)
+    clicked_x = click_data['points'][0]['x']
+    points = selection_data.get('points', [])
+    
+    # Toggle selection: collect up to 2 points
+    if len(points) < 2:
+        points.append(clicked_x)
+    else:
+        points = [clicked_x]  # Start new selection
+    
+    selection_data['points'] = points
+    
+    # Create info message
+    if len(points) == 1:
+        info = dbc.Alert(f"First point selected at index {points[0]}. Click another point to complete the interval.", 
+                        color="info")
+    elif len(points) == 2:
+        start = min(points)
+        end = max(points)
+        info = dbc.Alert(f"Interval selected: [{start}, {end}] ({end - start + 1} points). Click 'Delete Selection' to remove.", 
+                        color="warning")
+    else:
+        info = html.Div("No selection", className="text-muted")
+    
+    return selection_data, info
+
+
+@app.callback(
+    [Output('data-store', 'data', allow_duplicate=True),
+     Output('undo-store', 'data'),
+     Output('selection-store', 'data', allow_duplicate=True)],
+    Input('delete-btn', 'n_clicks'),
+    [State('data-store', 'data'),
+     State('selection-store', 'data'),
+     State('undo-store', 'data')],
+    prevent_initial_call=True
+)
+def delete_selection(n_clicks, data_dict, selection_data, undo_data):
+    """Delete the selected interval from data"""
+    if n_clicks is None or data_dict is None or selection_data is None:
+        raise PreventUpdate
+    
+    points = selection_data.get('points', [])
+    if len(points) != 2:
+        raise PreventUpdate
+    
+    # Save current state for undo
+    undo_data = data_dict.copy()
+    
+    # Get selection range
+    x_start = min(points)
+    x_end = max(points)
+    
+    # Filter out data in the selected range
+    indices = data_dict['index']
+    values = data_dict['value']
+    
+    new_indices = []
+    new_values = []
+    
+    for i, v in zip(indices, values):
+        if not (x_start <= i <= x_end):
+            new_indices.append(i)
+            new_values.append(v)
+    
+    # Update data
+    data_dict['index'] = new_indices
+    data_dict['value'] = new_values
+    
+    # Clear selection
+    selection_data = {'points': []}
+    
+    return data_dict, undo_data, selection_data
+
+
+@app.callback(
+    Output('data-store', 'data', allow_duplicate=True),
+    Input('undo-btn', 'n_clicks'),
+    State('undo-store', 'data'),
+    prevent_initial_call=True
+)
+def undo_delete(n_clicks, undo_data):
+    """Undo the last deletion"""
+    if n_clicks is None or undo_data is None:
+        raise PreventUpdate
+    
+    return undo_data
+
+
+@app.callback(
+    Output("download-data", "data"),
+    Input("export-btn", "n_clicks"),
+    State('data-store', 'data'),
+    prevent_initial_call=True
+)
+def export_data(n_clicks, data_dict):
+    """Export cleaned data to CSV"""
+    if n_clicks is None or data_dict is None:
+        raise PreventUpdate
+    
+    df = pd.DataFrame({
+        'index': data_dict['index'],
+        data_dict['original_col']: data_dict['value']
+    })
+    
+    return dcc.send_data_frame(df.to_csv, "cleaned_sensor_data.csv", index=False)
+
+
+if __name__ == '__main__':
+    print("\n" + "="*60)
+    print("Sensor Data Cleaning Tool")
+    print("="*60)
+    print("\nStarting server...")
+    print("Open your browser and go to: http://127.0.0.1:8050")
+    print("\nInstructions:")
+    print("1. Upload your CSV file")
+    print("2. Click on the chart to select the START of an interval")
+    print("3. Click again to select the END of the interval")
+    print("4. Click 'Delete Selection' to remove that data")
+    print("5. Use 'Undo' if needed")
+    print("6. Export cleaned data when finished")
+    print("="*60 + "\n")
+    
+    app.run(debug=True)
