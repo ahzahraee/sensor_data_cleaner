@@ -7,8 +7,11 @@ An interactive web-based application for cleaning sensor data by selecting and d
 - **Load CSV files** - Upload your sensor data in CSV format (single or multiple columns)
 - **Multi-column support** - Select which column to visualize from dropdown menu
 - **Interactive visualization** - View your data as a line chart
+- **Vertical cursor line** - Hover to see a vertical line for precise point selection
 - **Horizontal zoom** - Use mouse wheel to zoom in/out on the time axis only
+- **Zoom preservation** - Zoom level is maintained during interval selection
 - **Pan navigation** - Click and drag to move left/right through your data
+- **Visual selection feedback** - Red line appears immediately when you select the first point
 - **Click-to-select intervals** - Click two points on the chart to define an interval
 - **Delete selections** - Remove unwanted data intervals with a button click (applies to all columns)
 - **Undo functionality** - Restore the last deletion if needed
@@ -104,6 +107,10 @@ You can practice removing outlier intervals with either file.
 
 ## Tips
 
+- **Vertical cursor line:** Hover over the chart to see a gray vertical line for precise point selection
+- **Zoom stays intact:** When you select the first point, your zoom level is preserved
+- **First point feedback:** A solid red line appears immediately after selecting the first point
+- **Second point completes selection:** After selecting the second point, the interval is highlighted in red
 - **Multi-column files:** Switch between columns using the dropdown to examine different measurements
 - **Deletions affect all columns:** When you delete an interval, it's removed from all columns simultaneously
 - **Mouse wheel zooms horizontally only** - the y-axis stays fixed so you can easily compare values across different zoom levels

@@ -92,7 +92,8 @@ app.layout = dbc.Container([
                 config={
                     'displayModeBar': True,
                     'scrollZoom': True,
-                    'modeBarButtonsToRemove': ['zoomIn2d', 'zoomOut2d', 'autoScale2d']
+                    'modeBarButtonsToRemove': ['zoomIn2d', 'zoomOut2d', 'autoScale2d'],
+                    'doubleClick': 'reset'
                 }
             ),
         ])
@@ -116,6 +117,7 @@ app.layout = dbc.Container([
     dcc.Store(id='data-store'),
     dcc.Store(id='selection-store'),
     dcc.Store(id='undo-store'),
+    dcc.Store(id='relayout-store'),
 ], fluid=True)
 
 
@@ -201,12 +203,31 @@ def load_data(contents, filename):
 
 
 @app.callback(
+    Output('relayout-store', 'data'),
+    Input('data-plot', 'relayoutData'),
+    State('relayout-store', 'data')
+)
+def store_relayout(relayout_data, current_relayout):
+    """Store the current zoom/pan state"""
+    if relayout_data is None:
+        raise PreventUpdate
+    
+    # Only store if it's an actual zoom/pan event
+    if 'xaxis.range[0]' in relayout_data or 'xaxis.range' in relayout_data:
+        return relayout_data
+    
+    # Keep current state if no zoom/pan change
+    return current_relayout if current_relayout else {}
+
+
+@app.callback(
     Output('data-plot', 'figure'),
     [Input('data-store', 'data'),
      Input('selection-store', 'data'),
-     Input('column-selector', 'value')]
+     Input('column-selector', 'value')],
+    State('relayout-store', 'data')
 )
-def update_plot(data_dict, selection_data, selected_column):
+def update_plot(data_dict, selection_data, selected_column, relayout_data):
     """Update the plot with current data and selection"""
     if data_dict is None or selected_column is None:
         return go.Figure()
@@ -228,7 +249,12 @@ def update_plot(data_dict, selection_data, selected_column):
     # Highlight selected interval if exists
     if selection_data and len(selection_data.get('points', [])) > 0:
         points = selection_data['points']
-        if len(points) == 2:
+        
+        if len(points) == 1:
+            # Show first point selection with a red vertical line
+            fig.add_vline(x=points[0], line_dash="solid", line_color="red", opacity=0.8, line_width=2)
+            
+        elif len(points) == 2:
             x_start = min(points[0], points[1])
             x_end = max(points[0], points[1])
             
@@ -253,16 +279,29 @@ def update_plot(data_dict, selection_data, selected_column):
         title=f"Sensor Data ({selected_column}) - Click on chart to select interval endpoints",
         xaxis_title="Index",
         yaxis_title=selected_column,
-        hovermode='closest',
+        hovermode='x',
         height=600,
         dragmode='pan',
         xaxis=dict(
             fixedrange=False,
+            showspikes=True,
+            spikemode='across',
+            spikesnap='cursor',
+            spikecolor='gray',
+            spikethickness=1,
+            spikedash='solid',
         ),
         yaxis=dict(
             fixedrange=True,  # Lock vertical axis
         )
     )
+    
+    # Apply stored zoom/pan state if available
+    if relayout_data:
+        if 'xaxis.range[0]' in relayout_data and 'xaxis.range[1]' in relayout_data:
+            fig.update_xaxes(range=[relayout_data['xaxis.range[0]'], relayout_data['xaxis.range[1]']])
+        elif 'xaxis.range' in relayout_data:
+            fig.update_xaxes(range=relayout_data['xaxis.range'])
     
     return fig
 
