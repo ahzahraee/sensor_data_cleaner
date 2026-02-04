@@ -1,0 +1,18 @@
+# Sensor Data Export
+# Device: TempSensor-3000
+# Location: Lab A
+# Export Date: 2024-02-04
+# Notes: Temperature readings with some anomalies
+temperature,humidity,pressure
+23.5,65.2,1013.2
+24.1,64.8,1013.5
+23.8,65.5,1013.1
+24.2,64.2,1013.8
+89.5,95.1,1025.3
+91.2,96.8,1026.1
+88.7,94.5,1024.8
+24.0,64.9,1013.4
+23.9,65.1,1013.3
+24.5,63.8,1014.0
+24.1,64.5,1013.6
+23.7,65.8,1013.0
