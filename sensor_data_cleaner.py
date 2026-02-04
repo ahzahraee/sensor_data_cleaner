@@ -122,7 +122,7 @@ app.layout = dbc.Container([
 
 
 def parse_csv_contents(contents, filename):
-    """Parse uploaded CSV file"""
+    """Parse uploaded CSV file, skipping any header rows before actual data"""
     import base64
     import io
     
@@ -130,7 +130,62 @@ def parse_csv_contents(contents, filename):
     decoded = base64.b64decode(content_string)
     
     try:
-        df = pd.read_csv(io.StringIO(decoded.decode('utf-8')))
+        # First, read the raw content to detect where data starts
+        raw_content = decoded.decode('utf-8')
+        lines = raw_content.split('\n')
+        
+        # Find the first row that looks like it contains numeric data
+        data_start_row = 0
+        for i, line in enumerate(lines):
+            if not line.strip():  # Skip empty lines
+                continue
+            
+            # Try to parse this line as CSV
+            values = line.split(',')
+            
+            # Check if this line contains mostly numbers (could be data row)
+            numeric_count = 0
+            for val in values:
+                val = val.strip()
+                try:
+                    float(val)
+                    numeric_count += 1
+                except:
+                    pass
+            
+            # If more than half the values are numeric, assume data starts here
+            if numeric_count > len(values) / 2 and len(values) > 0:
+                data_start_row = i
+                break
+        
+        # Now read the CSV starting from the detected data row
+        # First, check if the row before data_start_row could be column headers
+        header_row = None
+        if data_start_row > 0:
+            potential_header = lines[data_start_row - 1].strip()
+            if potential_header:
+                # Check if this looks like headers (non-numeric text)
+                header_values = potential_header.split(',')
+                non_numeric_count = 0
+                for val in header_values:
+                    val = val.strip()
+                    try:
+                        float(val)
+                    except:
+                        if val:  # Non-empty and non-numeric
+                            non_numeric_count += 1
+                
+                # If most values are non-numeric, treat as header
+                if non_numeric_count > len(header_values) / 2:
+                    header_row = data_start_row - 1
+        
+        # Read the CSV with appropriate settings
+        if header_row is not None:
+            df = pd.read_csv(io.StringIO(raw_content), skiprows=range(0, header_row))
+        elif data_start_row > 0:
+            df = pd.read_csv(io.StringIO(raw_content), skiprows=range(0, data_start_row), header=None)
+        else:
+            df = pd.read_csv(io.StringIO(raw_content))
         
         # Store all numeric columns
         numeric_columns = df.select_dtypes(include=['number']).columns.tolist()
@@ -139,13 +194,21 @@ def parse_csv_contents(contents, filename):
             # Try to convert columns to numeric
             for col in df.columns:
                 try:
-                    df[col] = pd.to_numeric(df[col])
-                    numeric_columns.append(col)
+                    df[col] = pd.to_numeric(df[col], errors='coerce')
+                    # Only keep if we got some valid numbers
+                    if df[col].notna().sum() > 0:
+                        numeric_columns.append(col)
                 except:
                     pass
         
         if len(numeric_columns) == 0:
-            return None, None, None
+            return None, None, None, None
+        
+        # Remove rows with NaN values in all numeric columns
+        df = df.dropna(subset=numeric_columns, how='all')
+        
+        # Reset index after dropping rows
+        df = df.reset_index(drop=True)
         
         # Default column selection priority
         default_col = None
@@ -160,6 +223,8 @@ def parse_csv_contents(contents, filename):
         return df, filename, numeric_columns, default_col
     except Exception as e:
         print(f"Error loading file: {e}")
+        import traceback
+        traceback.print_exc()
         return None, None, None, None
 
 

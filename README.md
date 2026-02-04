@@ -5,6 +5,7 @@ An interactive web-based application for cleaning sensor data by selecting and d
 ## Features
 
 - **Load CSV files** - Upload your sensor data in CSV format (single or multiple columns)
+- **Smart header detection** - Automatically skips metadata/header rows before actual data
 - **Multi-column support** - Select which column to visualize from dropdown menu
 - **Interactive visualization** - View your data as a line chart
 - **Vertical cursor line** - Hover to see a vertical line for precise point selection
@@ -73,9 +74,9 @@ http://127.0.0.1:8050
 
 ## CSV Format
 
-Your CSV file should have at least one column with numerical data. The tool supports both single and multi-column files. Examples:
+Your CSV file should have at least one column with numerical data. The tool automatically detects and skips header/metadata rows. Examples:
 
-**Single column:**
+**Simple format:**
 ```
 measurement
 23.5
@@ -83,7 +84,7 @@ measurement
 23.8
 ```
 
-**Multiple columns:**
+**With column headers:**
 ```
 temperature,humidity,pressure
 23.5,65.2,1013.2
@@ -91,22 +92,34 @@ temperature,humidity,pressure
 23.8,65.5,1013.1
 ```
 
+**With metadata headers (automatically skipped):**
+```
+# Sensor Data Export
+# Device: TempSensor-3000
+# Location: Lab A
+temperature,humidity,pressure
+23.5,65.2,1013.2
+24.1,64.8,1013.5
+```
+
 The tool will:
-- Automatically detect all numeric columns
+- Automatically detect where the actual numeric data starts
+- Skip any comment lines, metadata, or configuration rows at the top
+- Identify column header rows if present
+- Detect all numeric columns
 - Present them in a dropdown menu for selection
 - Allow you to visualize and clean any column
 - Export all columns together (deletions apply to all columns)
 
 ## Example
 
-Two sample CSV files are included for testing:
-- `example_sensor_data.csv` - Single column with simulated sensor data and outliers
-- `example_multicolumn_data.csv` - Multiple columns (temperature, humidity, pressure) with outlier intervals
+A sample CSV file is included for testing:
+- `example_with_headers.csv` - File with metadata header lines before data (demonstrates automatic header detection) and multiple columns (temperature, humidity, pressure)
 
-You can practice removing outlier intervals with either file.
 
 ## Tips
 
+- **Files with headers:** The tool automatically detects and skips metadata/comment lines at the top of your CSV
 - **Vertical cursor line:** Hover over the chart to see a gray vertical line for precise point selection
 - **Zoom stays intact:** When you select the first point, your zoom level is preserved
 - **First point feedback:** A solid red line appears immediately after selecting the first point
