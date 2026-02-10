@@ -140,7 +140,7 @@ A sample CSV file is included for testing:
 **Port already in use:**
 If port 8050 is already in use, you can change it by modifying the last line in `sensor_data_cleaner.py`:
 ```python
-app.run_server(debug=True, port=8051)  # Use a different port
+app.run(debug=True, port=8051)  # Use a different port
 ```
 
 **CSV not loading:**
